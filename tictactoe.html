@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TIC TAC TOE</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #050a0f;
+    --panel: #0a1520;
+    --border: #0d2a3a;
+    --x-color: #00f0ff;
+    --o-color: #ff2d78;
+    --win-color: #ffd600;
+    --text: #c8e6f0;
+    --dim: #3a6070;
+    --glow-x: 0 0 20px #00f0ff88, 0 0 60px #00f0ff33;
+    --glow-o: 0 0 20px #ff2d7888, 0 0 60px #ff2d7833;
+    --glow-win: 0 0 20px #ffd60088, 0 0 60px #ffd60044;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Share Tech Mono', monospace;
+    color: var(--text);
+    overflow: hidden;
+    position: relative;
+  }
+
+  /* Scanline overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0, 240, 255, 0.015) 2px,
+      rgba(0, 240, 255, 0.015) 4px
+    );
+    pointer-events: none;
+    z-index: 100;
+  }
+
+  /* Ambient glow bg */
+  body::after {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background:
+      radial-gradient(ellipse 60% 50% at 20% 50%, rgba(0, 240, 255, 0.04) 0%, transparent 70%),
+      radial-gradient(ellipse 60% 50% at 80% 50%, rgba(255, 45, 120, 0.04) 0%, transparent 70%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .wrapper {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 32px;
+  }
+
+  /* ── HEADER ── */
+  header {
+    text-align: center;
+  }
+
+  .title {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 900;
+    font-size: clamp(1.8rem, 5vw, 3rem);
+    letter-spacing: 0.3em;
+    color: #fff;
+    text-shadow: 0 0 30px rgba(0,240,255,0.6), 0 0 80px rgba(0,240,255,0.2);
+    line-height: 1;
+  }
+
+  .subtitle {
+    font-size: 0.65rem;
+    letter-spacing: 0.5em;
+    color: var(--dim);
+    margin-top: 6px;
+    text-transform: uppercase;
+  }
+
+  /* ── STATUS ── */
+  .status-bar {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.75rem;
+    letter-spacing: 0.15em;
+    padding: 10px 24px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    position: relative;
+    min-width: 280px;
+    justify-content: center;
+    transition: border-color 0.3s;
+  }
+
+  .status-bar::before,
+  .status-bar::after {
+    content: '';
+    position: absolute;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    top: 50%;
+    transform: translateY(-50%);
+    transition: background 0.3s, box-shadow 0.3s;
+  }
+  .status-bar::before { left: 10px; }
+  .status-bar::after  { right: 10px; }
+
+  .status-bar.turn-x { border-color: var(--x-color); }
+  .status-bar.turn-x::before,
+  .status-bar.turn-x::after { background: var(--x-color); box-shadow: var(--glow-x); }
+
+  .status-bar.turn-o { border-color: var(--o-color); }
+  .status-bar.turn-o::before,
+  .status-bar.turn-o::after { background: var(--o-color); box-shadow: var(--glow-o); }
+
+  .status-bar.win    { border-color: var(--win-color); }
+  .status-bar.win::before,
+  .status-bar.win::after { background: var(--win-color); box-shadow: var(--glow-win); }
+
+  #status-text {
+    transition: opacity 0.2s;
+  }
+
+  .player-x { color: var(--x-color); font-weight: 700; }
+  .player-o { color: var(--o-color); font-weight: 700; }
+  .draw-text { color: var(--win-color); }
+
+  /* ── BOARD ── */
+  .board-container {
+    position: relative;
+  }
+
+  .board {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 3px;
+    background: var(--border);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+    box-shadow: 0 0 40px rgba(0,240,255,0.06), 0 0 80px rgba(0,0,0,0.8);
+  }
+
+  .cell {
+    width: clamp(90px, 22vw, 130px);
+    height: clamp(90px, 22vw, 130px);
+    background: var(--panel);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    position: relative;
+    overflow: hidden;
+    transition: background 0.15s;
+  }
+
+  .cell::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at center, rgba(255,255,255,0.03) 0%, transparent 70%);
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+
+  .cell:hover:not(.taken) { background: #0d1f2d; }
+  .cell:hover:not(.taken)::before { opacity: 1; }
+
+  .cell:hover:not(.taken) .hover-hint {
+    opacity: 1;
+  }
+
+  .hover-hint {
+    position: absolute;
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 900;
+    font-size: 2rem;
+    opacity: 0;
+    transition: opacity 0.15s;
+    pointer-events: none;
+  }
+
+  .turn-x .hover-hint { color: rgba(0, 240, 255, 0.15); }
+  .turn-o .hover-hint { color: rgba(255, 45, 120, 0.15); }
+
+  .cell.taken { cursor: default; }
+
+  /* Mark SVGs */
+  .mark {
+    width: 55%;
+    height: 55%;
+    position: relative;
+    z-index: 1;
+  }
+
+  .mark svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+  }
+
+  /* X drawing animation */
+  .x-line {
+    stroke: var(--x-color);
+    stroke-width: 5;
+    stroke-linecap: round;
+    fill: none;
+    filter: drop-shadow(0 0 6px var(--x-color)) drop-shadow(0 0 12px var(--x-color));
+    stroke-dasharray: 60;
+    stroke-dashoffset: 60;
+    animation: draw-line 0.25s ease forwards;
+  }
+
+  .x-line:nth-child(2) {
+    animation-delay: 0.1s;
+  }
+
+  /* O drawing animation */
+  .o-circle {
+    stroke: var(--o-color);
+    stroke-width: 5;
+    stroke-linecap: round;
+    fill: none;
+    filter: drop-shadow(0 0 6px var(--o-color)) drop-shadow(0 0 12px var(--o-color));
+    stroke-dasharray: 200;
+    stroke-dashoffset: 200;
+    animation: draw-circle 0.35s ease forwards;
+  }
+
+  @keyframes draw-line {
+    to { stroke-dashoffset: 0; }
+  }
+
+  @keyframes draw-circle {
+    to { stroke-dashoffset: 0; }
+  }
+
+  /* Winning cell highlight */
+  .cell.winning {
+    background: rgba(255, 214, 0, 0.06);
+    animation: win-pulse 1.2s ease-in-out infinite;
+  }
+
+  .cell.winning .x-line {
+    stroke: var(--win-color);
+    filter: drop-shadow(0 0 8px var(--win-color)) drop-shadow(0 0 20px var(--win-color));
+  }
+
+  .cell.winning .o-circle {
+    stroke: var(--win-color);
+    filter: drop-shadow(0 0 8px var(--win-color)) drop-shadow(0 0 20px var(--win-color));
+  }
+
+  @keyframes win-pulse {
+    0%, 100% { background: rgba(255, 214, 0, 0.04); }
+    50% { background: rgba(255, 214, 0, 0.12); }
+  }
+
+  /* ── SCOREBOARD ── */
+  .scoreboard {
+    display: flex;
+    gap: 4px;
+    font-family: 'Orbitron', sans-serif;
+  }
+
+  .score-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 12px 20px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    gap: 4px;
+    min-width: 72px;
+    transition: border-color 0.3s;
+  }
+
+  .score-item.x-score { border-color: rgba(0, 240, 255, 0.2); }
+  .score-item.o-score { border-color: rgba(255, 45, 120, 0.2); }
+
+  .score-label {
+    font-size: 0.6rem;
+    letter-spacing: 0.2em;
+    color: var(--dim);
+  }
+
+  .score-value {
+    font-size: 1.5rem;
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  .x-score .score-value { color: var(--x-color); text-shadow: var(--glow-x); }
+  .o-score .score-value { color: var(--o-color); text-shadow: var(--glow-o); }
+  .d-score .score-value { color: var(--dim); }
+
+  /* ── RESTART ── */
+  .restart-btn {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.25em;
+    color: var(--dim);
+    background: transparent;
+    border: 1px solid var(--border);
+    padding: 10px 28px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: color 0.2s, border-color 0.2s, text-shadow 0.2s, box-shadow 0.2s;
+    text-transform: uppercase;
+  }
+
+  .restart-btn:hover {
+    color: var(--x-color);
+    border-color: var(--x-color);
+    text-shadow: var(--glow-x);
+    box-shadow: 0 0 20px rgba(0, 240, 255, 0.1);
+  }
+
+  .restart-btn:active {
+    transform: scale(0.97);
+  }
+
+  /* ── CORNER DECORATIONS ── */
+  .corner {
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    opacity: 0.5;
+  }
+  .corner::before, .corner::after {
+    content: '';
+    position: absolute;
+    background: var(--x-color);
+  }
+  .corner::before { width: 100%; height: 1px; top: 0; left: 0; }
+  .corner::after  { width: 1px; height: 100%; top: 0; left: 0; }
+
+  .corner.tl { top: -8px; left: -8px; }
+  .corner.tr { top: -8px; right: -8px; transform: scaleX(-1); }
+  .corner.bl { bottom: -8px; left: -8px; transform: scaleY(-1); }
+  .corner.br { bottom: -8px; right: -8px; transform: scale(-1); }
+
+  /* Enter animation */
+  .wrapper > * {
+    animation: fade-up 0.5s ease both;
+  }
+  .wrapper > *:nth-child(1) { animation-delay: 0.0s; }
+  .wrapper > *:nth-child(2) { animation-delay: 0.1s; }
+  .wrapper > *:nth-child(3) { animation-delay: 0.2s; }
+  .wrapper > *:nth-child(4) { animation-delay: 0.3s; }
+  .wrapper > *:nth-child(5) { animation-delay: 0.35s; }
+
+  @keyframes fade-up {
+    from { opacity: 0; transform: translateY(12px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+</style>
+</head>
+<body>
+<div class="wrapper">
+  <header>
+    <div class="title">TIC TAC TOE</div>
+    <div class="subtitle">Two player · Local</div>
+  </header>
+
+  <div class="status-bar turn-x" id="status-bar">
+    <span id="status-text"><span class="player-x">X</span> — YOUR MOVE</span>
+  </div>
+
+  <div class="board-container">
+    <div class="corner tl"></div>
+    <div class="corner tr"></div>
+    <div class="corner bl"></div>
+    <div class="corner br"></div>
+    <div class="board" id="board">
+      <!-- cells injected by JS -->
+    </div>
+  </div>
+
+  <div class="scoreboard">
+    <div class="score-item x-score">
+      <div class="score-label">PLAYER X</div>
+      <div class="score-value" id="score-x">0</div>
+    </div>
+    <div class="score-item d-score">
+      <div class="score-label">DRAWS</div>
+      <div class="score-value" id="score-d">0</div>
+    </div>
+    <div class="score-item o-score">
+      <div class="score-label">PLAYER O</div>
+      <div class="score-value" id="score-o">0</div>
+    </div>
+  </div>
+
+  <button class="restart-btn" id="restart-btn">[ RESTART ]</button>
+</div>
+
+<script>
+  const board    = document.getElementById('board');
+  const statusBar = document.getElementById('status-bar');
+  const statusText = document.getElementById('status-text');
+  const restartBtn = document.getElementById('restart-btn');
+  const scoreX   = document.getElementById('score-x');
+  const scoreO   = document.getElementById('score-o');
+  const scoreD   = document.getElementById('score-d');
+
+  const WINS = [
+    [0,1,2],[3,4,5],[6,7,8], // rows
+    [0,3,6],[1,4,7],[2,5,8], // cols
+    [0,4,8],[2,4,6]          // diagonals
+  ];
+
+  let state, turn, gameOver, scores;
+  scores = { X: 0, O: 0, D: 0 };
+
+  function init() {
+    state   = Array(9).fill(null);
+    turn    = 'X';
+    gameOver = false;
+    renderBoard();
+    setStatus();
+  }
+
+  function renderBoard() {
+    board.innerHTML = '';
+    state.forEach((val, i) => {
+      const cell = document.createElement('div');
+      cell.className = 'cell' + (val ? ' taken' : '');
+      cell.dataset.i = i;
+
+      // hover hint
+      const hint = document.createElement('div');
+      hint.className = 'hover-hint';
+      hint.textContent = turn;
+      cell.appendChild(hint);
+
+      if (val) {
+        cell.appendChild(makeMark(val));
+      }
+
+      cell.addEventListener('click', handleClick);
+      board.appendChild(cell);
+    });
+  }
+
+  function makeMark(player) {
+    const wrap = document.createElement('div');
+    wrap.className = 'mark';
+    if (player === 'X') {
+      wrap.innerHTML = `<svg viewBox="0 0 60 60">
+        <line class="x-line" x1="10" y1="10" x2="50" y2="50"/>
+        <line class="x-line" x1="50" y1="10" x2="10" y2="50"/>
+      </svg>`;
+    } else {
+      wrap.innerHTML = `<svg viewBox="0 0 60 60">
+        <circle class="o-circle" cx="30" cy="30" r="22"/>
+      </svg>`;
+    }
+    return wrap;
+  }
+
+  function handleClick(e) {
+    if (gameOver) return;
+    const i = +e.currentTarget.dataset.i;
+    if (state[i]) return;
+
+    state[i] = turn;
+    const cells = board.querySelectorAll('.cell');
+    const cell = cells[i];
+    cell.classList.add('taken');
+    // remove hover hint
+    cell.querySelector('.hover-hint').remove();
+    cell.appendChild(makeMark(turn));
+
+    const win = checkWin();
+    if (win) {
+      gameOver = true;
+      win.forEach(idx => cells[idx].classList.add('winning'));
+      scores[turn]++;
+      updateScores();
+      setStatus('win');
+      return;
+    }
+
+    if (state.every(Boolean)) {
+      gameOver = true;
+      scores.D++;
+      updateScores();
+      setStatus('draw');
+      return;
+    }
+
+    turn = turn === 'X' ? 'O' : 'X';
+    // update hover hints for new turn
+    cells.forEach(c => {
+      const h = c.querySelector('.hover-hint');
+      if (h) h.textContent = turn;
+    });
+    setStatus();
+  }
+
+  function checkWin() {
+    for (const combo of WINS) {
+      const [a, b, c] = combo;
+      if (state[a] && state[a] === state[b] && state[a] === state[c]) {
+        return combo;
+      }
+    }
+    return null;
+  }
+
+  function setStatus(type) {
+    statusBar.className = 'status-bar';
+    if (type === 'win') {
+      statusBar.classList.add('win');
+      statusText.innerHTML = `<span class="player-${turn.toLowerCase()}">${turn}</span> — WINS!`;
+    } else if (type === 'draw') {
+      statusBar.classList.add('win');
+      statusText.innerHTML = `<span class="draw-text">DRAW — WELL PLAYED</span>`;
+    } else {
+      statusBar.classList.add('turn-' + turn.toLowerCase());
+      statusText.innerHTML = `<span class="player-${turn.toLowerCase()}">${turn}</span> — YOUR MOVE`;
+    }
+  }
+
+  function updateScores() {
+    scoreX.textContent = scores.X;
+    scoreO.textContent = scores.O;
+    scoreD.textContent = scores.D;
+  }
+
+  restartBtn.addEventListener('click', init);
+
+  init();
+</script>
+</body>
+</html>
